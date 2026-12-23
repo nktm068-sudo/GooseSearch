@@ -258,8 +258,6 @@ HTML = r"""
 
 
 def tokenize(text):
-    """Преобразует текст в набор значимых слов."""
-
     words = re.findall(
         r"[а-яёa-z0-9]+",
         str(text).lower()
@@ -269,8 +267,6 @@ def tokenize(text):
 
 
 def normalize_url(url):
-    """Удаляет параметры отслеживания и нормализует URL."""
-
     try:
         parsed = urlsplit(url)
 
@@ -292,9 +288,19 @@ def normalize_url(url):
         return None
 
 
-def run_search(query):
-    """Выполняет поиск и сортирует результаты."""
+def is_youtube_query(query):
+    words = tokenize(query)
 
+    return bool(
+        words.intersection({
+            "youtube",
+            "ютуб",
+            "ютюб"
+        })
+    )
+
+
+def run_search(query):
     query = query.strip()
 
     if not query:
@@ -304,7 +310,7 @@ def run_search(query):
 
     raw_results = DDGS(timeout=20).text(
         query,
-        region="ru-ru",
+        region="wt-wt",
         safesearch="moderate",
         max_results=MAX_RESULTS,
         backend="auto"
@@ -313,7 +319,7 @@ def run_search(query):
     results = []
     seen_urls = set()
 
-    for item in raw_results or []:
+    for position, item in enumerate(raw_results or []):
 
         url = item.get("href") or item.get("url") or ""
 
@@ -332,34 +338,57 @@ def run_search(query):
             or ""
         )
 
+        parsed = urlsplit(url)
+        domain = parsed.netloc.lower()
+
         title_words = tokenize(title)
         snippet_words = tokenize(snippet)
+        domain_words = tokenize(domain)
+        url_words = tokenize(parsed.path)
 
         title_matches = len(query_words & title_words)
         snippet_matches = len(query_words & snippet_words)
+        domain_matches = len(query_words & domain_words)
+        url_matches = len(query_words & url_words)
 
         score = (
-            title_matches * 3
+            title_matches * 4
+            + domain_matches * 5
+            + url_matches * 3
             + snippet_matches
         )
-
-        if query_words and score == 0:
-            continue
 
         results.append({
             "title": title,
             "url": url,
             "snippet": snippet,
-            "score": score
+            "score": score,
+            "position": position
         })
 
+    # Для запроса YouTube официальный сайт получает
+    # приоритет, только если DuckDuckGo его действительно вернул.
+    if is_youtube_query(query):
+
+        for item in results:
+            domain = urlsplit(item["url"]).netloc.lower()
+
+            if domain == "youtube.com" or domain.endswith(".youtube.com"):
+                item["score"] += 100
+
+            elif domain == "www.youtube.com":
+                item["score"] += 100
+
     results.sort(
-        key=lambda item: item["score"],
-        reverse=True
+        key=lambda item: (
+            -item["score"],
+            item["position"]
+        )
     )
 
     for item in results:
         item.pop("score", None)
+        item.pop("position", None)
 
     return results[:MAX_RESULTS]
 
