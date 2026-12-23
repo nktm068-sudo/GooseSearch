@@ -24,8 +24,6 @@ MAX_QUERY_LENGTH = 200
 MAX_RESULTS = 10
 SEARCH_TIMEOUT = 7
 
-# Яндекс — основной источник.
-# Остальные используются как резервные.
 SEARCH_BACKENDS = (
     "yandex",
     "yahoo",
@@ -240,7 +238,6 @@ HTML = r"""
 
         <a
           href="{{ item.url }}"
-          target="_blank"
           rel="noopener noreferrer"
         >
           {{ item.title }}
@@ -363,7 +360,6 @@ def run_search(query):
                 )
 
                 parsed = urlsplit(url)
-
                 domain = parsed.netloc.lower()
 
                 title_words = tokenize(title)
@@ -398,8 +394,6 @@ def run_search(query):
 
                     existing = collected[clean_url]
 
-                    # Если другой источник нашёл
-                    # тот же результат, повышаем его оценку.
                     existing["score"] = max(
                         existing["score"],
                         score
@@ -430,8 +424,6 @@ def run_search(query):
                 backend_count
             )
 
-            # Если уже набрали достаточно результатов,
-            # не тратим время на остальные источники.
             if len(collected) >= MAX_RESULTS:
                 break
 
@@ -443,14 +435,10 @@ def run_search(query):
                 str(exc)
             )
 
-            # Ошибка одного источника не мешает
-            # попробовать следующий.
             continue
 
     results = list(collected.values())
 
-    # Для запроса YouTube официальный сайт
-    # получает приоритет, если он найден.
     if is_youtube_query(query):
 
         for item in results:
