@@ -22,6 +22,16 @@ app.logger.setLevel(logging.INFO)
 
 MAX_QUERY_LENGTH = 200
 MAX_RESULTS = 10
+SEARCH_TIMEOUT = 7
+
+# Яндекс — основной источник.
+# Остальные используются как резервные.
+SEARCH_BACKENDS = (
+    "yandex",
+    "yahoo",
+    "duckduckgo",
+    "brave"
+)
 
 STOP_WORDS = {
     "почему", "зачем", "что", "как", "где",
@@ -248,7 +258,7 @@ HTML = r"""
 
   <footer>
     Goose Search — независимый интерфейс поиска.
-    Результаты предоставляет DuckDuckGo.
+    Используются Яндекс и другие поисковые источники.
   </footer>
 
 </main>
@@ -308,75 +318,151 @@ def run_search(query):
 
     query_words = tokenize(query)
 
-    raw_results = DDGS(timeout=20).text(
-        query,
-        region="wt-wt",
-        safesearch="moderate",
-        max_results=MAX_RESULTS,
-        backend="auto"
-    )
+    collected = {}
+    position = 0
 
-    results = []
-    seen_urls = set()
+    for backend in SEARCH_BACKENDS:
 
-    for position, item in enumerate(raw_results or []):
+        try:
+            app.logger.info(
+                "Starting search with backend: %s",
+                backend
+            )
 
-        url = item.get("href") or item.get("url") or ""
+            raw_results = DDGS(
+                timeout=SEARCH_TIMEOUT
+            ).text(
+                query,
+                region="wt-wt",
+                safesearch="moderate",
+                max_results=MAX_RESULTS,
+                backend=backend
+            )
 
-        clean_url = normalize_url(url)
+            backend_count = 0
 
-        if not clean_url or clean_url in seen_urls:
+            for item in raw_results or []:
+
+                url = (
+                    item.get("href")
+                    or item.get("url")
+                    or ""
+                )
+
+                clean_url = normalize_url(url)
+
+                if not clean_url:
+                    continue
+
+                title = item.get("title") or url
+
+                snippet = (
+                    item.get("body")
+                    or item.get("description")
+                    or ""
+                )
+
+                parsed = urlsplit(url)
+
+                domain = parsed.netloc.lower()
+
+                title_words = tokenize(title)
+                snippet_words = tokenize(snippet)
+                domain_words = tokenize(domain)
+                url_words = tokenize(parsed.path)
+
+                title_matches = len(
+                    query_words & title_words
+                )
+
+                snippet_matches = len(
+                    query_words & snippet_words
+                )
+
+                domain_matches = len(
+                    query_words & domain_words
+                )
+
+                url_matches = len(
+                    query_words & url_words
+                )
+
+                score = (
+                    title_matches * 4
+                    + domain_matches * 5
+                    + url_matches * 3
+                    + snippet_matches
+                )
+
+                if clean_url in collected:
+
+                    existing = collected[clean_url]
+
+                    # Если другой источник нашёл
+                    # тот же результат, повышаем его оценку.
+                    existing["score"] = max(
+                        existing["score"],
+                        score
+                    )
+
+                    if (
+                        len(snippet) >
+                        len(existing["snippet"])
+                    ):
+                        existing["snippet"] = snippet
+
+                    continue
+
+                collected[clean_url] = {
+                    "title": title,
+                    "url": url,
+                    "snippet": snippet,
+                    "score": score,
+                    "position": position
+                }
+
+                position += 1
+                backend_count += 1
+
+            app.logger.info(
+                "Backend %s returned %s results",
+                backend,
+                backend_count
+            )
+
+            # Если уже набрали достаточно результатов,
+            # не тратим время на остальные источники.
+            if len(collected) >= MAX_RESULTS:
+                break
+
+        except Exception as exc:
+
+            app.logger.warning(
+                "Backend %s failed: %s",
+                backend,
+                str(exc)
+            )
+
+            # Ошибка одного источника не мешает
+            # попробовать следующий.
             continue
 
-        seen_urls.add(clean_url)
+    results = list(collected.values())
 
-        title = item.get("title") or url
-
-        snippet = (
-            item.get("body")
-            or item.get("description")
-            or ""
-        )
-
-        parsed = urlsplit(url)
-        domain = parsed.netloc.lower()
-
-        title_words = tokenize(title)
-        snippet_words = tokenize(snippet)
-        domain_words = tokenize(domain)
-        url_words = tokenize(parsed.path)
-
-        title_matches = len(query_words & title_words)
-        snippet_matches = len(query_words & snippet_words)
-        domain_matches = len(query_words & domain_words)
-        url_matches = len(query_words & url_words)
-
-        score = (
-            title_matches * 4
-            + domain_matches * 5
-            + url_matches * 3
-            + snippet_matches
-        )
-
-        results.append({
-            "title": title,
-            "url": url,
-            "snippet": snippet,
-            "score": score,
-            "position": position
-        })
-
-    # Для запроса YouTube официальный сайт получает
-    # приоритет, только если DuckDuckGo его действительно вернул.
+    # Для запроса YouTube официальный сайт
+    # получает приоритет, если он найден.
     if is_youtube_query(query):
 
         for item in results:
-            domain = urlsplit(item["url"]).netloc.lower()
 
-            if domain == "youtube.com" or domain.endswith(".youtube.com"):
-                item["score"] += 100
+            domain = urlsplit(
+                item["url"]
+            ).netloc.lower()
 
-            elif domain == "www.youtube.com":
+            if (
+                domain == "youtube.com"
+                or domain.endswith(".youtube.com")
+            ):
                 item["score"] += 100
 
     results.sort(
@@ -396,7 +482,10 @@ def run_search(query):
 @app.get("/")
 def index():
 
-    query = request.args.get("q", "").strip()
+    query = request.args.get(
+        "q",
+        ""
+    ).strip()
 
     if len(query) > MAX_QUERY_LENGTH:
 
@@ -442,7 +531,9 @@ def api_search():
 
     if request.method == "POST":
 
-        data = request.get_json(silent=True) or {}
+        data = request.get_json(
+            silent=True
+        ) or {}
 
         query = str(
             data.get("q", "")
@@ -450,7 +541,10 @@ def api_search():
 
     else:
 
-        query = request.args.get("q", "").strip()
+        query = request.args.get(
+            "q",
+            ""
+        ).strip()
 
     if not query:
 
