@@ -94,31 +94,34 @@ HTML = r"""
 </html>
 """
 
+
 def run_search(query):
-    """Получить и нормализовать результаты DuckDuckGo."""
+    """Поиск через несколько доступных поисковых движков."""
     if not query:
         return []
 
-    raw_results = DDGS(timeout=12).text(
+    raw_results = DDGS(timeout=20).text(
         query,
         region="ru-ru",
         safesearch="moderate",
-        max_results=MAX_RESULTS,
-        backend="duckduckgo",
+        max_results=10,
+        backend="auto",
     )
 
     results = []
     for item in raw_results or []:
         url = item.get("href") or item.get("url") or ""
+
         if not url.startswith(("https://", "http://")):
             continue
+
         results.append({
             "title": item.get("title") or url,
             "url": url,
             "snippet": item.get("body") or item.get("description") or "",
         })
-    return results
 
+    return results
 
 @app.get("/")
 def index():
