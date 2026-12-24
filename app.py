@@ -22,489 +22,311 @@ app.logger.setLevel(logging.INFO)
 
 MAX_QUERY_LENGTH = 200
 MAX_RESULTS = 10
-SEARCH_TIMEOUT = 7
-
-SEARCH_BACKENDS = (
-    "yandex",
-    "yahoo",
-    "duckduckgo",
-    "brave"
-)
-
-STOP_WORDS = {
-    "почему", "зачем", "что", "как", "где",
-    "когда", "кто", "какой", "какая", "какие",
-    "ли", "это", "или", "и", "в", "на", "с",
-    "по", "для", "из", "от", "до", "о", "об",
-    "не", "а", "но", "же", "бы"
-}
-
+SEARCH_TIMEOUT = 20
 
 HTML = r"""
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#172033">
-  <title>Goose Search</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <style>
-    * { box-sizing: border-box; }
+    <title>Goose Search</title>
 
-    body {
-      margin: 0;
-      min-height: 100vh;
-      padding: 48px 18px;
-      background: #f3f5f8;
-      color: #172033;
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    }
+    <style>
+        * {
+            box-sizing: border-box;
+        }
 
-    main {
-      width: min(760px, 100%);
-      margin: 0 auto;
-    }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: #101114;
+            color: #f5f5f5;
+            font-family: Arial, sans-serif;
+        }
 
-    header {
-      text-align: center;
-      margin: 32px 0 34px;
-    }
+        .container {
+            width: min(850px, 92%);
+            margin: 0 auto;
+            padding-top: 85px;
+        }
 
-    .goose {
-      font-size: 54px;
-      line-height: 1.2;
-    }
+        .logo {
+            text-align: center;
+            font-size: 46px;
+            font-weight: bold;
+            margin-bottom: 12px;
+        }
 
-    h1 {
-      margin: 8px 0 4px;
-      font-size: clamp(32px, 7vw, 46px);
-    }
+        .subtitle {
+            text-align: center;
+            color: #999;
+            margin-bottom: 35px;
+        }
 
-    .slogan {
-      color: #687386;
-      margin: 0 0 26px;
-    }
+        .search-box {
+            display: flex;
+            gap: 10px;
+            padding: 8px;
+            background: #191b20;
+            border: 1px solid #30333a;
+            border-radius: 16px;
+        }
 
-    form {
-      display: flex;
-      gap: 9px;
-    }
+        .search-box input {
+            flex: 1;
+            min-width: 0;
+            padding: 13px;
+            background: transparent;
+            color: white;
+            border: none;
+            outline: none;
+            font-size: 16px;
+        }
 
-    input {
-      min-width: 0;
-      flex: 1;
-      padding: 15px 16px;
-      font-size: 16px;
-      border: 1px solid #cbd2dc;
-      border-radius: 12px;
-      outline: none;
-      background: white;
-    }
+        .search-box button {
+            padding: 0 23px;
+            border: none;
+            border-radius: 11px;
+            background: #f28c28;
+            color: #171717;
+            font-weight: bold;
+            cursor: pointer;
+        }
 
-    input:focus {
-      border-color: #ef7b24;
-      box-shadow: 0 0 0 3px #ef7b2422;
-    }
+        .search-box button:hover {
+            background: #d9781c;
+        }
 
-    button {
-      border: 0;
-      border-radius: 12px;
-      padding: 0 22px;
-      background: #ef7b24;
-      color: white;
-      font-size: 16px;
-      font-weight: 650;
-      cursor: pointer;
-    }
+        .results {
+            margin-top: 35px;
+        }
 
-    button:hover {
-      background: #d96816;
-    }
+        .result {
+            padding: 18px;
+            margin-bottom: 14px;
+            background: #191b20;
+            border: 1px solid #292c33;
+            border-radius: 13px;
+        }
 
-    .meta {
-      color: #687386;
-      font-size: 13px;
-      margin: 24px 2px 12px;
-    }
+        .result a {
+            color: #f28c28;
+            font-size: 19px;
+            font-weight: bold;
+            text-decoration: none;
+        }
 
-    .result {
-      background: white;
-      border: 1px solid #e4e8ee;
-      border-radius: 14px;
-      padding: 17px 19px;
-      margin: 12px 0;
-    }
+        .result a:hover {
+            text-decoration: underline;
+        }
 
-    .result a {
-      color: #185abc;
-      font-size: 18px;
-      font-weight: 650;
-      text-decoration: none;
-    }
+        .result-url {
+            margin-top: 8px;
+            color: #8dbb8d;
+            font-size: 12px;
+            overflow-wrap: anywhere;
+        }
 
-    .result a:hover {
-      text-decoration: underline;
-    }
+        .result-description {
+            margin-top: 10px;
+            color: #c4c6cc;
+            line-height: 1.5;
+            font-size: 14px;
+        }
 
-    .url {
-      color: #27804a;
-      font-size: 12px;
-      overflow-wrap: anywhere;
-      margin-top: 5px;
-    }
+        .message {
+            margin-top: 25px;
+            padding: 18px;
+            text-align: center;
+            background: #191b20;
+            border-radius: 12px;
+            color: #aaa;
+        }
 
-    .snippet {
-      color: #465166;
-      line-height: 1.55;
-      margin: 9px 0 0;
-    }
+        .footer {
+            margin-top: 45px;
+            padding-bottom: 25px;
+            text-align: center;
+            color: #666;
+            font-size: 12px;
+        }
 
-    .message {
-      background: white;
-      padding: 18px;
-      border-radius: 12px;
-      color: #596579;
-    }
+        @media (max-width: 550px) {
+            .container {
+                padding-top: 45px;
+            }
 
-    footer {
-      text-align: center;
-      color: #8992a1;
-      font-size: 12px;
-      margin: 35px 0 10px;
-    }
+            .logo {
+                font-size: 36px;
+            }
 
-    @media (max-width: 480px) {
-      body {
-        padding-top: 22px;
-      }
-
-      form {
-        flex-direction: column;
-      }
-
-      button {
-        padding: 14px;
-      }
-    }
-  </style>
+            .search-box button {
+                padding: 0 14px;
+            }
+        }
+    </style>
 </head>
 
 <body>
-<main>
 
-  <header>
-    <div class="goose" aria-hidden="true">🪿</div>
+<div class="container">
 
-    <h1>Goose Search</h1>
+    <div class="logo">🪿 Goose Search</div>
 
-    <p class="slogan">
-      Будь гусём, иди в Goose Search
-    </p>
-
-    <form action="/" method="get">
-      <input
-        name="q"
-        value="{{ query }}"
-        maxlength="200"
-        placeholder="Что будем искать?"
-        aria-label="Поисковый запрос"
-        autofocus
-      >
-
-      <button type="submit">Найти</button>
-    </form>
-  </header>
-
-  {% if error %}
-
-    <div class="message">{{ error }}</div>
-
-  {% elif query and not results %}
-
-    <div class="message">
-      Ничего не найдено. Попробуй изменить запрос.
+    <div class="subtitle">
+        Поиск в интернете
     </div>
 
-  {% elif results %}
-
-    <div class="meta">
-      Результаты поиска: {{ results|length }}
-    </div>
-
-    {% for item in results %}
-
-      <article class="result">
-
-        <a
-          href="{{ item.url }}"
-          rel="noopener noreferrer"
+    <form class="search-box" method="GET" action="/">
+        <input
+            type="text"
+            name="q"
+            placeholder="Что будем искать?"
+            value="{{ query }}"
+            maxlength="200"
+            autocomplete="off"
+            autofocus
         >
-          {{ item.title }}
-        </a>
 
-        <div class="url">{{ item.url }}</div>
+        <button type="submit">
+            Найти
+        </button>
+    </form>
 
-        <p class="snippet">{{ item.snippet }}</p>
+    <div class="results">
 
-      </article>
+        {% if error %}
+            <div class="message">
+                {{ error }}
+            </div>
+        {% endif %}
 
-    {% endfor %}
+        {% if results %}
+            {% for item in results %}
 
-  {% endif %}
+                <div class="result">
 
-  <footer>
-    Goose Search — независимый интерфейс поиска.
-    Используются Яндекс и другие поисковые источники.
-  </footer>
+                    <a
+                        href="{{ item.url }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        {{ item.title }}
+                    </a>
 
-</main>
+                    <div class="result-url">
+                        {{ item.url }}
+                    </div>
+
+                    <div class="result-description">
+                        {{ item.description }}
+                    </div>
+
+                </div>
+
+            {% endfor %}
+        {% elif query and not error %}
+            <div class="message">
+                Ничего не найдено.
+            </div>
+        {% endif %}
+
+    </div>
+
+    <div class="footer">
+        Goose Search · Поиск работает на базе Яндекса
+    </div>
+
+</div>
+
 </body>
 </html>
 """
 
 
-def tokenize(text):
-    words = re.findall(
-        r"[а-яёa-z0-9]+",
-        str(text).lower()
-    )
+def clean_url(url):
 
-    return set(words) - STOP_WORDS
+    if not url:
+        return ""
 
-
-def normalize_url(url):
     try:
-        parsed = urlsplit(url)
-
-        if parsed.scheme not in ("http", "https"):
-            return None
-
-        if not parsed.netloc:
-            return None
+        parts = urlsplit(url)
 
         return urlunsplit((
-            parsed.scheme.lower(),
-            parsed.netloc.lower(),
-            parsed.path.rstrip("/"),
-            "",
+            parts.scheme,
+            parts.netloc,
+            parts.path,
+            parts.query,
             ""
         ))
 
     except Exception:
-        return None
+        return url
 
 
-def is_youtube_query(query):
-    words = tokenize(query)
+def search_web(query):
 
-    return bool(
-        words.intersection({
-            "youtube",
-            "ютуб",
-            "ютюб"
-        })
-    )
+    results = []
 
+    try:
+        with DDGS(timeout=SEARCH_TIMEOUT) as ddgs:
 
-def run_search(query):
-    query = query.strip()
-
-    if not query:
-        return []
-
-    query_words = tokenize(query)
-
-    collected = {}
-    position = 0
-
-    for backend in SEARCH_BACKENDS:
-
-        try:
-            app.logger.info(
-                "Starting search with backend: %s",
-                backend
-            )
-
-            raw_results = DDGS(
-                timeout=SEARCH_TIMEOUT
-            ).text(
+            search_results = ddgs.text(
                 query,
-                region="wt-wt",
-                safesearch="moderate",
                 max_results=MAX_RESULTS,
-                backend=backend
+                backend="yandex"
             )
 
-            backend_count = 0
+            for item in search_results:
 
-            for item in raw_results or []:
+                title = item.get("title", "")
+                url = clean_url(item.get("href", ""))
+                description = item.get("body", "")
 
-                url = (
-                    item.get("href")
-                    or item.get("url")
-                    or ""
-                )
-
-                clean_url = normalize_url(url)
-
-                if not clean_url:
+                if not title or not url:
                     continue
 
-                title = item.get("title") or url
-
-                snippet = (
-                    item.get("body")
-                    or item.get("description")
-                    or ""
-                )
-
-                parsed = urlsplit(url)
-                domain = parsed.netloc.lower()
-
-                title_words = tokenize(title)
-                snippet_words = tokenize(snippet)
-                domain_words = tokenize(domain)
-                url_words = tokenize(parsed.path)
-
-                title_matches = len(
-                    query_words & title_words
-                )
-
-                snippet_matches = len(
-                    query_words & snippet_words
-                )
-
-                domain_matches = len(
-                    query_words & domain_words
-                )
-
-                url_matches = len(
-                    query_words & url_words
-                )
-
-                score = (
-                    title_matches * 4
-                    + domain_matches * 5
-                    + url_matches * 3
-                    + snippet_matches
-                )
-
-                if clean_url in collected:
-
-                    existing = collected[clean_url]
-
-                    existing["score"] = max(
-                        existing["score"],
-                        score
-                    )
-
-                    if (
-                        len(snippet) >
-                        len(existing["snippet"])
-                    ):
-                        existing["snippet"] = snippet
-
+                if not url.startswith(("http://", "https://")):
                     continue
 
-                collected[clean_url] = {
+                results.append({
                     "title": title,
                     "url": url,
-                    "snippet": snippet,
-                    "score": score,
-                    "position": position
-                }
+                    "description": description
+                })
 
-                position += 1
-                backend_count += 1
+        return results, None
 
-            app.logger.info(
-                "Backend %s returned %s results",
-                backend,
-                backend_count
-            )
+    except Exception as error:
 
-            if len(collected) >= MAX_RESULTS:
-                break
-
-        except Exception as exc:
-
-            app.logger.warning(
-                "Backend %s failed: %s",
-                backend,
-                str(exc)
-            )
-
-            continue
-
-    results = list(collected.values())
-
-    if is_youtube_query(query):
-
-        for item in results:
-
-            domain = urlsplit(
-                item["url"]
-            ).netloc.lower()
-
-            if (
-                domain == "youtube.com"
-                or domain.endswith(".youtube.com")
-            ):
-                item["score"] += 100
-
-    results.sort(
-        key=lambda item: (
-            -item["score"],
-            item["position"]
+        app.logger.exception(
+            "Search error: %s",
+            error
         )
-    )
 
-    for item in results:
-        item.pop("score", None)
-        item.pop("position", None)
-
-    return results[:MAX_RESULTS]
+        return [], (
+            "Поиск временно недоступен. "
+            "Попробуй ещё раз немного позже."
+        )
 
 
-@app.get("/")
-def index():
+@app.route("/", methods=["GET"])
+def home():
 
-    query = request.args.get(
-        "q",
-        ""
-    ).strip()
-
-    if len(query) > MAX_QUERY_LENGTH:
-
-        return render_template_string(
-            HTML,
-            query=query[:MAX_QUERY_LENGTH],
-            results=[],
-            error=(
-                f"Запрос слишком длинный. "
-                f"Максимум {MAX_QUERY_LENGTH} символов."
-            )
-        ), 400
+    query = request.args.get("q", "").strip()
 
     results = []
     error = None
 
     if query:
 
-        try:
-            results = run_search(query)
+        if len(query) > MAX_QUERY_LENGTH:
+            error = "Слишком длинный поисковый запрос."
 
-        except Exception:
-
-            app.logger.exception(
-                "Search request failed"
-            )
-
-            error = (
-                "Поиск временно недоступен. "
-                "Попробуй ещё раз немного позже."
-            )
+        else:
+            results, error = search_web(query)
 
     return render_template_string(
         HTML,
@@ -514,86 +336,48 @@ def index():
     )
 
 
-@app.route("/api/search", methods=["GET", "POST"])
+@app.route("/api/search", methods=["GET"])
 def api_search():
 
-    if request.method == "POST":
-
-        data = request.get_json(
-            silent=True
-        ) or {}
-
-        query = str(
-            data.get("q", "")
-        ).strip()
-
-    else:
-
-        query = request.args.get(
-            "q",
-            ""
-        ).strip()
+    query = request.args.get("q", "").strip()
 
     if not query:
-
         return jsonify({
-            "ok": True,
-            "query": "",
+            "error": "Пустой поисковый запрос",
             "results": []
-        })
-
-    if len(query) > MAX_QUERY_LENGTH:
-
-        return jsonify({
-            "ok": False,
-            "error": (
-                f"Запрос слишком длинный. "
-                f"Максимум {MAX_QUERY_LENGTH} символов."
-            )
         }), 400
 
-    try:
-
-        results = run_search(query)
-
+    if len(query) > MAX_QUERY_LENGTH:
         return jsonify({
-            "ok": True,
-            "query": query,
-            "results": results
-        })
+            "error": "Слишком длинный запрос",
+            "results": []
+        }), 400
 
-    except Exception:
+    results, error = search_web(query)
 
-        app.logger.exception(
-            "API search request failed"
-        )
-
-        return jsonify({
-            "ok": False,
-            "error": (
-                "Поиск временно недоступен. "
-                "Попробуй позже."
-            )
-        }), 502
+    return jsonify({
+        "query": query,
+        "results": results,
+        "error": error
+    })
 
 
-@app.get("/health")
+@app.route("/health", methods=["GET"])
 def health():
 
     return jsonify({
-        "ok": True,
+        "status": "ok",
         "service": "Goose Search"
     })
 
 
 if __name__ == "__main__":
 
-    port = int(
-        os.environ.get("PORT", "5000")
-    )
+    port = int(os.environ.get("PORT", 5000))
 
     app.run(
         host="0.0.0.0",
         port=port,
-        debug=False
+        debug=False,
+        threaded=True
     )
