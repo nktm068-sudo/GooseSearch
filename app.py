@@ -68,8 +68,8 @@ HTML = r"""
         }
 
         .logo img {
-            width: 65px;
-            height: 65px;
+            width: 90px;
+            height: 90px;
             object-fit: contain;
         }
 
@@ -177,8 +177,8 @@ HTML = r"""
             }
 
             .logo img {
-                width: 48px;
-                height: 48px;
+                width: 65px;
+                height: 65px;
             }
 
             .search-box button {
