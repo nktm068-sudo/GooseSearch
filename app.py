@@ -9,7 +9,8 @@ from flask import (
     Flask,
     request,
     jsonify,
-    render_template_string
+    render_template_string,
+    url_for
 )
 
 from ddgs import DDGS
@@ -53,10 +54,19 @@ HTML = r"""
         }
 
         .logo {
-            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
             font-size: 46px;
             font-weight: bold;
             margin-bottom: 12px;
+        }
+
+        .logo img {
+            width: 65px;
+            height: 65px;
+            object-fit: contain;
         }
 
         .subtitle {
@@ -162,6 +172,11 @@ HTML = r"""
                 font-size: 36px;
             }
 
+            .logo img {
+                width: 48px;
+                height: 48px;
+            }
+
             .search-box button {
                 padding: 0 14px;
             }
@@ -173,7 +188,13 @@ HTML = r"""
 
 <div class="container">
 
-    <div class="logo">🪿 Goose Search</div>
+    <div class="logo">
+        <img
+            src="{{ url_for('static', filename='goose.png') }}"
+            alt="Goose Search"
+        >
+        <span>Goose Search</span>
+    </div>
 
     <div class="subtitle">
         Поиск в интернете
