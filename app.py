@@ -3,6 +3,7 @@ import os
 import re
 import logging
 
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 from flask import (
@@ -10,7 +11,7 @@ from flask import (
     request,
     jsonify,
     render_template_string,
-    url_for
+    send_file
 )
 
 from ddgs import DDGS
@@ -24,6 +25,9 @@ app.logger.setLevel(logging.INFO)
 MAX_QUERY_LENGTH = 200
 MAX_RESULTS = 10
 SEARCH_TIMEOUT = 20
+
+GOOSE_IMAGE = Path(__file__).parent / "goose.png"
+
 
 HTML = r"""
 <!DOCTYPE html>
@@ -190,7 +194,7 @@ HTML = r"""
 
     <div class="logo">
         <img
-            src="{{ url_for('static', filename='goose.png') }}"
+            src="/goose.png"
             alt="Goose Search"
         >
         <span>Goose Search</span>
@@ -265,6 +269,19 @@ HTML = r"""
 </body>
 </html>
 """
+
+
+@app.route("/goose.png", methods=["GET"])
+def goose_image():
+
+    if not GOOSE_IMAGE.is_file():
+        return "Изображение goose.png не найдено", 404
+
+    return send_file(
+        GOOSE_IMAGE,
+        mimetype="image/png",
+        conditional=True
+    )
 
 
 def clean_url(url):
